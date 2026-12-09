@@ -18,11 +18,6 @@ Untuk kedua cara, aplikasi menampilkan:
 
 Fitur tambahan: tombol **Bandingkan** (dua rute sekaligus + selisih jarak), **catatan langkah greedy** (titik mana saja yang dibandingkan di tiap langkah), **animasi kurir** 🛵 yang berjalan di sepanjang rute, dan mode **garis lurus** (Haversine) jika ingin tanpa internet ke server routing.
 
-## Demo
-
-> _Tempel GIF / link video demo di sini._
-> Contoh: `![demo](demo.gif)` atau link YouTube.
-
 ## Cara menjalankan
 
 Tidak perlu install apa pun. Pilih salah satu:
