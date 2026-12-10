@@ -4,47 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Navigasi Multi Lokasi</title>
-  <!-- Leaflet: library peta gratis, ubin peta dari OpenStreetMap -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <span class="tag">Struktur Data dan Analisa Algoritma</span>
-    <h1>Aplikasi Navigasi Multi Lokasi</h1>
-    <p>Satu kurir, satu titik jemput, beberapa titik antar. Lewat jalan mana, dan titik mana yang didatangi lebih dulu?</p>
-  </header>
+  <div id="map"></div>
 
-  <main>
-    <div id="map"></div>
+  <div id="panel">
+    <h1>Navigasi Multi Lokasi</h1>
+    <p>Klik peta: klik pertama = <b>titik jemput (S)</b>, klik berikutnya = <b>titik antar</b> (1, 2, 3, ...).</p>
 
-    <aside id="panel">
-      <section>
-        <h2>Coba sendiri</h2>
-        <ol class="steps">
-          <li>Klik peta untuk menaruh <b>titik jemput</b> <span class="mini pin-start">S</span>.</li>
-          <li>Klik lagi untuk menaruh <b>titik antar</b> <span class="mini pin-stop">1</span> <span class="mini pin-stop">2</span> … Urutan klik = urutan Anda.</li>
-          <li>Jalankan dengan salah satu cara, lalu bandingkan.</li>
-        </ol>
-        <p id="status" class="status"></p>
-        <label class="toggle">
-          <input type="checkbox" id="useRoads" checked>
-          Ikuti jalan raya (OSRM). Matikan untuk jarak garis lurus.
-        </label>
-      </section>
+    <p id="status">Klik peta untuk memilih titik jemput.</p>
 
-      <section class="buttons">
-        <button id="btnSeq" class="primary">Sesuai Urutan</button>
-        <button id="btnGreedy" class="primary">Otomatis (Greedy)</button>
-        <button id="btnCompare">Bandingkan</button>
-        <button id="btnDemo">Contoh titik</button>
-        <button id="btnUndo">Hapus titik terakhir</button>
-        <button id="btnReset">Ulang</button>
-      </section>
+    <button onclick="run('sequential')">Sesuai Urutan</button>
+    <button onclick="run('greedy')">Otomatis (Greedy)</button>
+    <button onclick="compare()">Bandingkan</button>
+    <button onclick="loadExample()">Contoh titik</button>
+    <button onclick="resetAll()">Ulang</button>
 
-      <section id="result"></section>
-    </aside>
-  </main>
+    <div id="result"></div>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>

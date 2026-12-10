@@ -1,97 +1,64 @@
-/* =========================================================================
- * Aplikasi Navigasi Multi Lokasi
- * -------------------------------------------------------------------------
- * Bagian:
- *   1. Setup peta (Leaflet + OpenStreetMap)
- *   2. State aplikasi (titik jemput & titik antar)
- *   3. Menambah / menghapus titik
- *   4. Jarak: matriks jarak (OSRM atau Haversine)
- *   5. Algoritma: Sesuai Urutan & Greedy (Nearest Neighbor)
- *   6. Bentuk garis rute di peta
- *   7. Menggambar rute + animasi kurir
- *   8. Menampilkan hasil di panel
- *   9. Tombol-tombol
- * ========================================================================= */
+// =====================================================================
+// Aplikasi Navigasi Multi Lokasi
+//   1. Peta
+//   2. Data titik
+//   3. Menambah titik
+//   4. Jarak antar titik
+//   5. Algoritma: Sesuai Urutan & Greedy
+//   6. Menjalankan rute
+//   7. Tombol lain
+// =====================================================================
 
-// ===== 1. SETUP PETA =====================================================
-const map = L.map('map').setView([-7.2800, 112.7930], 14); // area Surabaya
+// ===== 1. PETA =======================================================
+const map = L.map('map').setView([-7.28, 112.793], 14); // Surabaya
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  attribution: '&copy; OpenStreetMap contributors',
 }).addTo(map);
 
-const OSRM = 'https://router.project-osrm.org'; // server routing gratis (demo)
-const MAX_STOPS = 8;
+const OSRM = 'https://router.project-osrm.org'; // layanan rute jalan (gratis)
+const routeLayer = L.layerGroup().addTo(map);   // tempat garis rute
 
-const MODES = {
-  seq:    { name: 'Sesuai Urutan',      color: '#2563eb' },
-  greedy: { name: 'Otomatis (Greedy)',  color: '#e4572e' },
-};
+// ===== 2. DATA TITIK =================================================
+// points[0]      = titik jemput (S)
+// points[1..n]   = titik antar, sesuai urutan klik
+let points = [];
+let markers = [];
 
-// ===== 2. STATE ==========================================================
-// points[0] = titik jemput (S), points[1..n] = titik antar sesuai urutan klik.
-// Setiap titik: { lat, lng, marker }
-const points = [];
-const routeLayer = L.layerGroup().addTo(map); // semua garis rute & label
-let animId = null;      // id requestAnimationFrame untuk animasi kurir
-let busy = false;       // true saat sedang menghitung (tombol dikunci)
-let matrixCache = null; // { key, matrix, source } agar tidak hitung ulang
-
-const el = (id) => document.getElementById(id);
-const label = (i) => (i === 0 ? 'S' : String(i));
-const km = (x) => x.toFixed(2) + ' km';
-
-// ===== 3. MENAMBAH / MENGHAPUS TITIK =====================================
-function makeIcon(text, cls) {
-  return L.divIcon({
-    className: '',
-    html: `<div class="pin ${cls}">${text}</div>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-  });
+function label(i) {
+  return i === 0 ? 'S' : String(i);
 }
 
+function setStatus(text) {
+  document.getElementById('status').textContent = text;
+}
+
+// ===== 3. MENAMBAH TITIK =============================================
 function addPoint(lat, lng) {
-  const isStart = points.length === 0;
-  if (!isStart && points.length - 1 >= MAX_STOPS) {
-    setStatus(`Maksimal ${MAX_STOPS} titik antar.`);
-    return;
-  }
   const i = points.length;
-  const marker = L.marker([lat, lng], {
-    icon: makeIcon(label(i), isStart ? 'pin-start' : 'pin-stop'),
-  }).addTo(map);
-  points.push({ lat, lng, marker });
-  onPointsChanged();
+  points.push({ lat: lat, lng: lng });
+
+  const icon = L.divIcon({
+    className: '',
+    html: `<div class="pin ${i === 0 ? 'pin-start' : 'pin-stop'}">${label(i)}</div>`,
+    iconSize: [30, 30],
+  });
+  markers.push(L.marker([lat, lng], { icon: icon }).addTo(map));
+
+  routeLayer.clearLayers();
+  setStatus(`${points.length - 1} titik antar dipilih.`);
 }
 
-function removeLastPoint() {
-  const p = points.pop();
-  if (p) map.removeLayer(p.marker);
-  onPointsChanged();
-}
+map.on('click', (e) => addPoint(e.latlng.lat, e.latlng.lng));
 
-function resetAll() {
-  while (points.length) map.removeLayer(points.pop().marker);
-  onPointsChanged();
-}
+// ===== 4. JARAK ANTAR TITIK ==========================================
+// Hasilnya matriks: dist[i][j] = jarak dari titik i ke titik j (km).
+// Ini adalah graph: titik = simpul, jarak = bobot sisi.
 
-function onPointsChanged() {
-  matrixCache = null; // titik berubah -> matriks lama tidak berlaku
-  clearRoute();
-  el('result').innerHTML = '';
-  updateUI();
-}
-
-map.on('click', (e) => {
-  if (!busy) addPoint(e.latlng.lat, e.latlng.lng);
-});
-
-// ===== 4. JARAK ==========================================================
-// Jarak garis lurus di permukaan bumi (rumus Haversine), hasil dalam km.
+// Jarak garis lurus di permukaan bumi (rumus Haversine), dalam km.
 function haversine(a, b) {
-  const R = 6371; // jari-jari bumi (km)
-  const rad = (d) => (d * Math.PI) / 180;
+  const R = 6371;
+  const rad = (x) => (x * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat);
   const dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 +
@@ -99,316 +66,157 @@ function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-const coordString = (pts) => pts.map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-const useRoads = () => el('useRoads').checked;
-
-// Matriks jarak: matrix[i][j] = jarak dari titik i ke titik j (km).
-// Ini adalah GRAPH LENGKAP berbobot: setiap titik terhubung ke semua titik lain.
-// Mode jalan: OSRM /table (jarak lewat jalan sungguhan, bisa tidak simetris
-// karena jalan satu arah). Jika gagal/offline: Haversine.
-async function getMatrix() {
-  const key = coordString(points) + '|' + useRoads();
-  if (matrixCache && matrixCache.key === key) return matrixCache;
-
-  let result = null;
-  if (useRoads()) {
-    try {
-      const res = await fetch(`${OSRM}/table/v1/driving/${coordString(points)}?annotations=distance`);
-      const data = await res.json();
-      const ok = data.code === 'Ok' && data.distances.every((row) => row.every((v) => v !== null));
-      if (ok) {
-        result = { matrix: data.distances.map((row) => row.map((m) => m / 1000)), source: 'jalan raya (OSRM)' };
-      }
-    } catch (err) {
-      console.warn('OSRM table gagal, pakai Haversine:', err);
-    }
-  }
-  if (!result) {
-    result = {
-      matrix: points.map((a) => points.map((b) => haversine(a, b))),
-      source: 'garis lurus (Haversine)',
-    };
-  }
-  matrixCache = { key, ...result };
-  return matrixCache;
+// Ubah daftar titik menjadi teks "lng,lat;lng,lat;..." untuk OSRM.
+function toOsrm(list) {
+  return list.map((p) => `${p.lng},${p.lat}`).join(';');
 }
 
-// ===== 5. ALGORITMA ======================================================
-// 5a. Sesuai Urutan: kunjungi 1, 2, 3, ... persis seperti urutan klik.
+// Ambil jarak lewat jalan raya dari OSRM.
+// Kalau gagal (misal offline), pakai jarak garis lurus.
+async function getDistances() {
+  try {
+    const res = await fetch(`${OSRM}/table/v1/driving/${toOsrm(points)}?annotations=distance`);
+    const data = await res.json();
+    return data.distances.map((row) => row.map((meter) => meter / 1000));
+  } catch (err) {
+    return points.map((a) => points.map((b) => haversine(a, b)));
+  }
+}
+
+// ===== 5. ALGORITMA ==================================================
+// Sesuai Urutan: kunjungi 1, 2, 3, ... seperti urutan klik.
 function sequentialOrder(n) {
-  return Array.from({ length: n }, (_, i) => i + 1);
-}
-
-// 5b. Greedy (Nearest Neighbor):
-//     mulai dari S; selama masih ada titik yang belum dikunjungi,
-//     pilih titik TERDEKAT dari posisi sekarang, pindah ke sana, ulangi.
-//     Kompleksitas O(n^2). Cepat, tapi TIDAK selalu menghasilkan rute terpendek.
-function greedyOrder(matrix, n) {
-  const unvisited = new Set(sequentialOrder(n));
   const order = [];
-  const log = []; // catatan tiap langkah, untuk ditampilkan
-  let current = 0; // mulai dari titik jemput
+  for (let i = 1; i <= n; i++) order.push(i);
+  return order;
+}
 
-  while (unvisited.size > 0) {
-    let best = null;
-    for (const j of unvisited) {
-      if (best === null || matrix[current][j] < matrix[current][best]) best = j;
+// Greedy: dari posisi sekarang, selalu pergi ke titik TERDEKAT
+// yang belum dikunjungi. Ulangi sampai semua titik dikunjungi.
+function greedyOrder(dist, n) {
+  const notVisited = sequentialOrder(n); // [1, 2, ..., n]
+  const order = [];
+  let current = 0; // mulai dari titik jemput S
+
+  while (notVisited.length > 0) {
+    // cari titik terdekat dari "current"
+    let nearest = notVisited[0];
+    for (const j of notVisited) {
+      if (dist[current][j] < dist[current][nearest]) nearest = j;
     }
-    log.push({
-      from: current,
-      options: [...unvisited].map((j) => ({ to: j, dist: matrix[current][j] })),
-      chosen: best,
-    });
-    order.push(best);
-    unvisited.delete(best);
-    current = best;
+    // pergi ke sana
+    order.push(nearest);
+    notVisited.splice(notVisited.indexOf(nearest), 1);
+    current = nearest;
   }
-  return { order, log };
+  return order;
 }
 
-// Ubah urutan kunjungan menjadi daftar ruas (leg) beserta jaraknya.
-function buildPlan(order, matrix) {
-  const path = [0, ...order]; // S, lalu titik-titik antar
-  const legs = [];
-  for (let k = 0; k < path.length - 1; k++) {
-    const from = path[k], to = path[k + 1];
-    legs.push({ from, to, dist: matrix[from][to] });
-  }
-  const total = legs.reduce((sum, leg) => sum + leg.dist, 0);
-  return { path, legs, total };
+// Total jarak sebuah rute, misal path = [0, 2, 1, 3].
+function totalDistance(path, dist) {
+  let total = 0;
+  for (let k = 0; k < path.length - 1; k++) total += dist[path[k]][path[k + 1]];
+  return total;
 }
 
-// ===== 6. BENTUK GARIS RUTE ==============================================
-// Satu permintaan OSRM /route untuk seluruh perjalanan; geometri tiap ruas
-// diambil dari langkah-langkah (steps) di ruas tersebut.
-// Jika gagal: garis lurus antar titik.
-async function getLegShapes(path) {
-  const pts = path.map((i) => points[i]);
-  if (useRoads()) {
-    try {
-      const url = `${OSRM}/route/v1/driving/${coordString(pts)}?overview=false&steps=true&geometries=geojson`;
-      const data = await (await fetch(url)).json();
-      if (data.code === 'Ok') {
-        return data.routes[0].legs.map((leg) =>
-          leg.steps.flatMap((s) => s.geometry.coordinates.map(([lng, lat]) => [lat, lng])));
-      }
-    } catch (err) {
-      console.warn('OSRM route gagal, pakai garis lurus:', err);
-    }
+// ===== 6. MENJALANKAN RUTE ===========================================
+// Ambil bentuk garis jalan dari OSRM. Kalau gagal, pakai garis lurus.
+async function getRouteLine(path) {
+  const list = path.map((i) => points[i]);
+  try {
+    const res = await fetch(`${OSRM}/route/v1/driving/${toOsrm(list)}?overview=full&geometries=geojson`);
+    const data = await res.json();
+    return data.routes[0].geometry.coordinates.map((c) => [c[1], c[0]]); // [lng,lat] -> [lat,lng]
+  } catch (err) {
+    return list.map((p) => [p.lat, p.lng]);
   }
-  return path.slice(1).map((to, k) => {
-    const a = pts[k], b = points[to];
-    return [[a.lat, a.lng], [b.lat, b.lng]];
-  });
 }
 
-// ===== 7. MENGGAMBAR RUTE + ANIMASI ======================================
-function clearRoute() {
-  if (animId) cancelAnimationFrame(animId);
-  animId = null;
+async function run(mode) {
+  if (points.length < 3) {
+    setStatus('Pilih 1 titik jemput dan minimal 2 titik antar dulu.');
+    return;
+  }
+  setStatus('Menghitung rute...');
   routeLayer.clearLayers();
-}
 
-function drawRoute(plan, shapes, color, { dashed = false, labels = true } = {}) {
-  shapes.forEach((line, k) => {
-    L.polyline(line, { color, weight: 5, opacity: 0.85, dashArray: dashed ? '8 8' : null }).addTo(routeLayer);
-    if (labels) {
-      // Label jarak di tengah ruas
-      const mid = line[Math.floor(line.length / 2)];
-      const midLatLng = line.length === 2
-        ? [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2]
-        : mid;
-      L.tooltip({ permanent: true, direction: 'center', className: 'leg-label' })
-        .setLatLng(midLatLng)
-        .setContent(km(plan.legs[k].dist))
-        .addTo(routeLayer);
-    }
+  // 1) jarak, 2) urutan, 3) garis di peta, 4) tabel hasil
+  const dist = await getDistances();
+  const n = points.length - 1;
+  const order = mode === 'greedy' ? greedyOrder(dist, n) : sequentialOrder(n);
+  const path = [0, ...order];
+
+  const color = mode === 'greedy' ? '#dc2626' : '#2563eb';
+  L.polyline(await getRouteLine(path), { color: color, weight: 5 }).addTo(routeLayer);
+
+  // label "ke-1", "ke-2", ... di atas titik sesuai urutan kunjungan
+  order.forEach((i, k) => {
+    L.tooltip({ permanent: true, direction: 'top', offset: [0, -12] })
+      .setLatLng(points[i])
+      .setContent(`ke-${k + 1}`)
+      .addTo(routeLayer);
   });
 
-  if (labels) {
-    // Label "ke-1", "ke-2", ... di atas titik sesuai urutan kunjungan
-    plan.path.slice(1).forEach((i, k) => {
-      L.tooltip({ permanent: true, direction: 'top', offset: [0, -16], className: 'order-label' })
-        .setLatLng([points[i].lat, points[i].lng])
-        .setContent(`ke-${k + 1}`)
-        .addTo(routeLayer);
-    });
+  showResult(mode, path, dist);
+  setStatus('Selesai.');
+}
+
+function showResult(mode, path, dist) {
+  let rows = '';
+  for (let k = 0; k < path.length - 1; k++) {
+    const from = path[k];
+    const to = path[k + 1];
+    rows += `<tr><td>${label(from)} → ${label(to)}</td><td>${dist[from][to].toFixed(2)} km</td></tr>`;
   }
-}
 
-// Kurir bergerak sepanjang rute dengan kecepatan konstan.
-function animateCourier(line) {
-  if (line.length < 2) return;
-  const cum = [0]; // jarak kumulatif di tiap titik garis
-  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + map.distance(line[i - 1], line[i]));
-  const total = cum[cum.length - 1];
-  const duration = Math.min(12000, Math.max(5000, total / 2)); // ms
-
-  const courier = L.marker(line[0], { icon: makeIcon('🛵', 'pin-courier'), interactive: false }).addTo(routeLayer);
-  const t0 = performance.now();
-  let seg = 0;
-
-  function frame(now) {
-    const d = Math.min((now - t0) / duration, 1) * total;
-    while (seg < cum.length - 2 && cum[seg + 1] < d) seg++;
-    const f = (d - cum[seg]) / (cum[seg + 1] - cum[seg] || 1);
-    const [a, b] = [line[seg], line[seg + 1]];
-    courier.setLatLng([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-    animId = d < total ? requestAnimationFrame(frame) : null;
-  }
-  animId = requestAnimationFrame(frame);
-}
-
-// ===== 8. MENAMPILKAN HASIL ==============================================
-function orderText(path) {
-  return path.map(label).join(' → ');
-}
-
-function legTable(plan) {
-  const rows = plan.legs.map((leg, k) => `
-    <tr><td>${k + 1}</td><td>${label(leg.from)} → ${label(leg.to)}</td><td class="num">${km(leg.dist)}</td></tr>`).join('');
-  return `
+  document.getElementById('result').innerHTML = `
+    <h2>${mode === 'greedy' ? 'Otomatis (Greedy)' : 'Sesuai Urutan'}</h2>
+    <p>Urutan kunjungan: <b>${path.map(label).join(' → ')}</b></p>
     <table>
-      <thead><tr><th>#</th><th>Ruas</th><th class="num">Jarak</th></tr></thead>
-      <tbody>${rows}
-        <tr class="total"><td></td><td>Total</td><td class="num">${km(plan.total)}</td></tr>
-      </tbody>
+      <tr><th>Ruas</th><th>Jarak</th></tr>
+      ${rows}
+      <tr><th>Total</th><th>${totalDistance(path, dist).toFixed(2)} km</th></tr>
     </table>`;
 }
 
-function greedyLog(log) {
-  const items = log.map((step) => {
-    const opts = step.options
-      .map((o) => {
-        const t = `${label(o.to)} (${o.dist.toFixed(2)})`;
-        return o.to === step.chosen ? `<span class="chosen">${t}</span>` : t;
-      })
-      .join(', ');
-    return `<li>Dari <b>${label(step.from)}</b>: ${opts} → pilih <b>${label(step.chosen)}</b></li>`;
-  }).join('');
-  return `<h3>Langkah greedy</h3><ol class="log">${items}</ol>`;
-}
-
-function renderSingle(mode, plan, source, log) {
-  el('result').innerHTML = `
-    <h2><span class="swatch" style="background:${MODES[mode].color}"></span>${MODES[mode].name}</h2>
-    <p class="note">Jarak dihitung lewat ${source}.</p>
-    <p>Urutan kunjungan:</p>
-    <p class="order">${orderText(plan.path)}</p>
-    ${legTable(plan)}
-    ${log ? greedyLog(log) : ''}`;
-}
-
-function renderCompare(seq, greedy, source) {
-  const diff = seq.total - greedy.total;
-  let verdict;
-  if (Math.abs(diff) < 0.005) verdict = 'Kedua cara menghasilkan jarak yang sama.';
-  else if (diff > 0) verdict = `Greedy lebih pendek <b>${km(diff)}</b> (${((diff / seq.total) * 100).toFixed(1)}%).`;
-  else verdict = `Urutan Anda lebih pendek <b>${km(-diff)}</b>. Greedy tidak selalu optimal!`;
-
-  el('result').innerHTML = `
-    <h2>Perbandingan</h2>
-    <p class="note">Jarak dihitung lewat ${source}.</p>
-    <table>
-      <thead><tr><th>Cara</th><th>Urutan</th><th class="num">Total</th></tr></thead>
-      <tbody>
-        <tr><td><span class="swatch" style="background:${MODES.seq.color}"></span>Sesuai Urutan</td>
-            <td>${orderText(seq.path)}</td><td class="num">${km(seq.total)}</td></tr>
-        <tr><td><span class="swatch" style="background:${MODES.greedy.color}"></span>Greedy</td>
-            <td>${orderText(greedy.path)}</td><td class="num">${km(greedy.total)}</td></tr>
-      </tbody>
-    </table>
-    <p>${verdict}</p>
-    <h3>Rincian Sesuai Urutan</h3>${legTable(seq)}
-    <h3>Rincian Greedy</h3>${legTable(greedy)}`;
-}
-
-// ===== 9. MENJALANKAN & TOMBOL ===========================================
-async function withBusy(message, task) {
-  busy = true;
-  updateUI();
-  setStatus(message);
-  clearRoute();
-  try {
-    await task();
-  } catch (err) {
-    console.error(err);
-    setStatus('Terjadi kesalahan: ' + err.message);
-  } finally {
-    busy = false;
-    updateUI(false);
+async function compare() {
+  if (points.length < 3) {
+    setStatus('Pilih 1 titik jemput dan minimal 2 titik antar dulu.');
+    return;
   }
+  setStatus('Menghitung...');
+  const dist = await getDistances();
+  const n = points.length - 1;
+  const seqPath = [0, ...sequentialOrder(n)];
+  const greedyPath = [0, ...greedyOrder(dist, n)];
+  const seqTotal = totalDistance(seqPath, dist);
+  const greedyTotal = totalDistance(greedyPath, dist);
+
+  document.getElementById('result').innerHTML = `
+    <h2>Perbandingan</h2>
+    <p>Sesuai Urutan: <b>${seqPath.map(label).join(' → ')}</b><br>Total: ${seqTotal.toFixed(2)} km</p>
+    <p>Greedy: <b>${greedyPath.map(label).join(' → ')}</b><br>Total: ${greedyTotal.toFixed(2)} km</p>
+    <p>Selisih: ${Math.abs(seqTotal - greedyTotal).toFixed(2)} km</p>`;
+  setStatus('Selesai.');
 }
 
-function runMode(mode) {
-  return withBusy('Menghitung rute...', async () => {
-    const n = points.length - 1;
-    const { matrix, source } = await getMatrix();
-    let order, log = null;
-    if (mode === 'seq') order = sequentialOrder(n);
-    else ({ order, log } = greedyOrder(matrix, n));
-
-    const plan = buildPlan(order, matrix);
-    const shapes = await getLegShapes(plan.path);
-    drawRoute(plan, shapes, MODES[mode].color);
-    renderSingle(mode, plan, source, log);
-    animateCourier(shapes.flat());
-    setStatus(`${MODES[mode].name}: total ${km(plan.total)}.`);
-  });
+// ===== 7. TOMBOL LAIN ================================================
+function resetAll() {
+  markers.forEach((m) => map.removeLayer(m));
+  points = [];
+  markers = [];
+  routeLayer.clearLayers();
+  document.getElementById('result').innerHTML = '';
+  setStatus('Klik peta untuk memilih titik jemput.');
 }
 
-function runCompare() {
-  return withBusy('Membandingkan dua cara...', async () => {
-    const n = points.length - 1;
-    const { matrix, source } = await getMatrix();
-    const seq = buildPlan(sequentialOrder(n), matrix);
-    const greedy = buildPlan(greedyOrder(matrix, n).order, matrix);
-
-    const seqShapes = await getLegShapes(seq.path);
-    const greedyShapes = await getLegShapes(greedy.path);
-    drawRoute(seq, seqShapes, MODES.seq.color, { dashed: true, labels: false });
-    drawRoute(greedy, greedyShapes, MODES.greedy.color, { labels: false });
-    renderCompare(seq, greedy, source);
-    setStatus('Biru putus-putus = Sesuai Urutan, oranye = Greedy.');
-  });
-}
-
-// Contoh titik di sekitar Surabaya timur, untuk mencoba dengan cepat.
-function loadDemo() {
+// Contoh titik di sekitar Surabaya, untuk mencoba dengan cepat.
+function loadExample() {
   resetAll();
-  [
-    [-7.2797, 112.7973], // S
-    [-7.2650, 112.7990],
-    [-7.2890, 112.7790],
-    [-7.2700, 112.7800],
-    [-7.2950, 112.8080],
-    [-7.2600, 112.7860],
-  ].forEach(([lat, lng]) => addPoint(lat, lng));
-  map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])).pad(0.2));
+  addPoint(-7.2797, 112.7973); // S
+  addPoint(-7.2650, 112.7990);
+  addPoint(-7.2890, 112.7790);
+  addPoint(-7.2700, 112.7800);
+  addPoint(-7.2950, 112.8080);
+  addPoint(-7.2600, 112.7860);
 }
-
-function setStatus(text) {
-  el('status').textContent = text;
-}
-
-function updateUI(refreshStatus = true) {
-  const stops = points.length - 1;
-  const ready = stops >= 2 && !busy;
-  ['btnSeq', 'btnGreedy', 'btnCompare'].forEach((id) => (el(id).disabled = !ready));
-  ['btnDemo', 'btnUndo', 'btnReset'].forEach((id) => (el(id).disabled = busy));
-  if (!refreshStatus || busy) return;
-
-  if (points.length === 0) setStatus('Klik peta untuk memilih titik jemput (S).');
-  else if (stops < 2) setStatus(`Klik peta untuk menambah titik antar (minimal 2, sekarang ${stops}).`);
-  else setStatus(`${stops} titik antar dipilih. Pilih cara menjalankan rute.`);
-}
-
-el('btnSeq').onclick = () => runMode('seq');
-el('btnGreedy').onclick = () => runMode('greedy');
-el('btnCompare').onclick = runCompare;
-el('btnDemo').onclick = loadDemo;
-el('btnUndo').onclick = removeLastPoint;
-el('btnReset').onclick = resetAll;
-el('useRoads').onchange = () => { matrixCache = null; clearRoute(); el('result').innerHTML = ''; updateUI(); };
-
-updateUI();
