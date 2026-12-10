@@ -1,15 +1,3 @@
-// =====================================================================
-// Aplikasi Navigasi Multi Lokasi
-//   1. Peta
-//   2. Data titik
-//   3. Menambah titik
-//   4. Jarak antar titik
-//   5. Algoritma: Sesuai Urutan & Greedy
-//   6. Menjalankan rute
-//   7. Tombol lain
-// =====================================================================
-
-// ===== 1. PETA =======================================================
 const map = L.map('map').setView([-7.28, 112.793], 14); // Surabaya
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
@@ -19,9 +7,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 const OSRM = 'https://router.project-osrm.org'; // layanan rute jalan (gratis)
 const routeLayer = L.layerGroup().addTo(map);   // tempat garis rute
 
-// ===== 2. DATA TITIK =================================================
-// points[0]      = titik jemput (S)
-// points[1..n]   = titik antar, sesuai urutan klik
+
 let points = [];
 let markers = [];
 
@@ -51,11 +37,6 @@ function addPoint(lat, lng) {
 
 map.on('click', (e) => addPoint(e.latlng.lat, e.latlng.lng));
 
-// ===== 4. JARAK ANTAR TITIK ==========================================
-// Hasilnya matriks: dist[i][j] = jarak dari titik i ke titik j (km).
-// Ini adalah graph: titik = simpul, jarak = bobot sisi.
-
-// Jarak garis lurus di permukaan bumi (rumus Haversine), dalam km.
 function haversine(a, b) {
   const R = 6371;
   const rad = (x) => (x * Math.PI) / 180;
@@ -66,13 +47,10 @@ function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// Ubah daftar titik menjadi teks "lng,lat;lng,lat;..." untuk OSRM.
 function toOsrm(list) {
   return list.map((p) => `${p.lng},${p.lat}`).join(';');
 }
 
-// Ambil jarak lewat jalan raya dari OSRM.
-// Kalau gagal (misal offline), pakai jarak garis lurus.
 async function getDistances() {
   try {
     const res = await fetch(`${OSRM}/table/v1/driving/${toOsrm(points)}?annotations=distance`);
@@ -83,28 +61,24 @@ async function getDistances() {
   }
 }
 
-// ===== 5. ALGORITMA ==================================================
-// Sesuai Urutan: kunjungi 1, 2, 3, ... seperti urutan klik.
 function sequentialOrder(n) {
   const order = [];
   for (let i = 1; i <= n; i++) order.push(i);
   return order;
 }
 
-// Greedy: dari posisi sekarang, selalu pergi ke titik TERDEKAT
-// yang belum dikunjungi. Ulangi sampai semua titik dikunjungi.
 function greedyOrder(dist, n) {
   const notVisited = sequentialOrder(n); // [1, 2, ..., n]
   const order = [];
-  let current = 0; // mulai dari titik jemput S
+  let current = 0; 
 
   while (notVisited.length > 0) {
-    // cari titik terdekat dari "current"
+    
     let nearest = notVisited[0];
     for (const j of notVisited) {
       if (dist[current][j] < dist[current][nearest]) nearest = j;
     }
-    // pergi ke sana
+
     order.push(nearest);
     notVisited.splice(notVisited.indexOf(nearest), 1);
     current = nearest;
@@ -119,8 +93,6 @@ function totalDistance(path, dist) {
   return total;
 }
 
-// ===== 6. MENJALANKAN RUTE ===========================================
-// Ambil bentuk garis jalan dari OSRM. Kalau gagal, pakai garis lurus.
 async function getRouteLine(path) {
   const list = path.map((i) => points[i]);
   try {
@@ -140,7 +112,6 @@ async function run(mode) {
   setStatus('Menghitung rute...');
   routeLayer.clearLayers();
 
-  // 1) jarak, 2) urutan, 3) garis di peta, 4) tabel hasil
   const dist = await getDistances();
   const n = points.length - 1;
   const order = mode === 'greedy' ? greedyOrder(dist, n) : sequentialOrder(n);
@@ -149,7 +120,7 @@ async function run(mode) {
   const color = mode === 'greedy' ? '#dc2626' : '#2563eb';
   L.polyline(await getRouteLine(path), { color: color, weight: 5 }).addTo(routeLayer);
 
-  // label "ke-1", "ke-2", ... di atas titik sesuai urutan kunjungan
+
   order.forEach((i, k) => {
     L.tooltip({ permanent: true, direction: 'top', offset: [0, -12] })
       .setLatLng(points[i])
@@ -200,7 +171,6 @@ async function compare() {
   setStatus('Selesai.');
 }
 
-// ===== 7. TOMBOL LAIN ================================================
 function resetAll() {
   markers.forEach((m) => map.removeLayer(m));
   points = [];
