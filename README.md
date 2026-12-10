@@ -16,7 +16,7 @@ Untuk kedua cara, aplikasi menampilkan:
 - urutan kunjungan (label `ke-1`, `ke-2`, … di peta dan teks `S → 2 → 1 → 3` di panel),
 - jarak tiap ruas dan jarak total.
 
-Fitur tambahan: tombol **Bandingkan** (dua rute sekaligus + selisih jarak), **catatan langkah greedy** (titik mana saja yang dibandingkan di tiap langkah), **animasi kurir** 🛵 yang berjalan di sepanjang rute, dan mode **garis lurus** (Haversine) jika ingin tanpa internet ke server routing.
+Fitur tambahan: tombol **Bandingkan** (total jarak kedua cara + selisihnya). Jika server routing tidak bisa dihubungi, aplikasi otomatis memakai jarak **garis lurus** (Haversine).
 
 ## Cara menjalankan
 
@@ -30,7 +30,7 @@ Tidak perlu install apa pun. Pilih salah satu:
    lalu buka <http://localhost:8000>.
 3. **GitHub Pages:** di repo GitHub → *Settings → Pages* → *Deploy from branch* → `main` / root. Aplikasi akan online di `https://<username>.github.io/<nama-repo>/`.
 
-Cara pakai: klik peta sekali untuk titik jemput **S**, klik lagi (minimal 2×) untuk titik antar **1, 2, 3, …**, lalu tekan **Sesuai Urutan**, **Otomatis (Greedy)**, atau **Bandingkan**. Tombol **Contoh titik** langsung mengisi 1 titik jemput dan 5 titik antar.
+Cara pakai: klik peta sekali untuk titik jemput **S**, klik lagi (minimal 2×) untuk titik antar **1, 2, 3, …**, lalu tekan **Sesuai Urutan**, **Otomatis (Greedy)**, atau **Bandingkan**. Tombol **Contoh titik** langsung mengisi 1 titik jemput dan 5 titik antar. Tombol **Ulang** menghapus semua titik.
 
 ## Stack yang digunakan
 
