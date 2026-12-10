@@ -18,6 +18,12 @@ Untuk kedua cara, aplikasi menampilkan:
 
 Fitur tambahan: tombol **Bandingkan** (total jarak kedua cara + selisihnya). Jika server routing tidak bisa dihubungi, aplikasi otomatis memakai jarak **garis lurus** (Haversine).
 
+## Demo
+
+▶️ [Tonton video demo (demo.mp4)](demo.mp4)
+
+Video memperlihatkan: memilih titik jemput dan titik antar di peta, lalu menjalankan rute **Otomatis (Greedy)** beserta urutan kunjungan dan tabel jaraknya.
+
 ## Cara menjalankan
 
 Tidak perlu install apa pun. Pilih salah satu:
